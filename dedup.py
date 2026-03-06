@@ -14,6 +14,11 @@ from core.detector import DuplicateDetector
 from core.cleaner import PhotoCleaner
 from utils.report import ReportGenerator
 
+# 添加颜色支持
+def print_header(text):
+    click.echo(click.style(f"\n{'='*50}", fg='cyan'))
+    click.echo(click.style(f"  {text}", fg='cyan', bold=True))
+    click.echo(click.style(f"{'='*50}\n", fg='cyan'))
 
 @click.group()
 @click.version_option(version='1.0.0')
@@ -30,12 +35,16 @@ def cli():
 @click.option('--format', 'fmt', type=click.Choice(['html', 'json', 'csv']), default='html')
 def scan(path, threshold, recursive, output, fmt):
     """扫描目录中的重复照片"""
-    click.echo(f"🔍 正在扫描: {path}")
+    print_header("🔍 开始扫描重复照片")
+    click.echo(click.style(f"📂 目标目录: ", fg='yellow') + f"{path}")
+    click.echo(click.style(f"🎯 相似度阈值: ", fg='yellow') + f"{threshold}")
+    click.echo()
     
     detector = DuplicateDetector(similarity_threshold=threshold)
     duplicates = detector.scan_directory(path, recursive=recursive)
     
-    click.echo(f"✅ 扫描完成！发现 {len(duplicates)} 组重复照片")
+    click.echo(click.style(f"✅ 扫描完成！", fg='green', bold=True))
+    click.echo(click.style(f"📊 发现 {len(duplicates)} 组重复照片", fg='green'))
     
     # 生成报告
     generator = ReportGenerator()
@@ -46,7 +55,7 @@ def scan(path, threshold, recursive, output, fmt):
     else:
         generator.generate_csv(duplicates, output)
     
-    click.echo(f"📊 报告已保存: {output}")
+    click.echo(click.style(f"📄 报告已保存: ", fg='blue') + f"{output}")
 
 
 @cli.command()
@@ -58,45 +67,48 @@ def scan(path, threshold, recursive, output, fmt):
 def clean(path, dry_run, keep_best, backup, threshold):
     """清理重复照片"""
     if dry_run:
-        click.echo("🛡️  预览模式 - 不会实际删除任何文件")
+        print_header("🛡️  预览模式 (不会实际删除)")
+    else:
+        print_header("🧹 开始清理重复照片")
     
     detector = DuplicateDetector(similarity_threshold=threshold)
     duplicates = detector.scan_directory(path, recursive=True)
     
     if not duplicates:
-        click.echo("✨ 未发现重复照片！")
+        click.echo(click.style("✨ 未发现重复照片！", fg='green'))
         return
     
     cleaner = PhotoCleaner(backup_dir=backup)
     
     if keep_best:
-        # 自动模式：保留每组最佳照片
         stats = cleaner.auto_clean(duplicates, dry_run=dry_run)
     else:
-        # 交互模式：询问用户
         stats = cleaner.interactive_clean(duplicates, dry_run=dry_run)
     
-    click.echo(f"\n📈 清理统计:")
-    click.echo(f"   扫描文件数: {stats['scanned']}")
-    click.echo(f"   重复组数: {stats['groups']}")
-    click.echo(f"   释放空间: {stats['freed_space'] / 1024 / 1024:.2f} MB")
-    click.echo(f"   删除文件数: {stats['deleted']}")
+    click.echo()
+    print_header("📈 清理统计")
+    click.echo(click.style(f"   扫描文件数: ", fg='yellow') + f"{stats['scanned']}")
+    click.echo(click.style(f"   重复组数: ", fg='yellow') + f"{stats['groups']}")
+    click.echo(click.style(f"   释放空间: ", fg='green') + f"{stats['freed_space'] / 1024 / 1024:.2f} MB")
+    click.echo(click.style(f"   删除文件数: ", fg='red') + f"{stats['deleted']}")
 
 
 @cli.command()
 @click.argument('path', type=click.Path(exists=True))
 def analyze(path):
     """分析照片库统计信息"""
+    print_header("📊 照片库分析")
+    
     detector = DuplicateDetector()
     stats = detector.analyze_directory(path)
     
-    click.echo("📊 照片库分析报告")
-    click.echo("=" * 40)
-    click.echo(f"总文件数: {stats['total_files']}")
-    click.echo(f"总大小: {stats['total_size'] / 1024 / 1024 / 1024:.2f} GB")
-    click.echo(f"格式分布:")
+    click.echo(click.style("📁 统计信息:", fg='cyan', bold=True))
+    click.echo(click.style(f"   总文件数: ", fg='yellow') + f"{stats['total_files']}")
+    click.echo(click.style(f"   总大小: ", fg='yellow') + f"{stats['total_size'] / 1024 / 1024 / 1024:.2f} GB")
+    click.echo()
+    click.echo(click.style("🖼️  格式分布:", fg='cyan', bold=True))
     for fmt, count in stats['formats'].items():
-        click.echo(f"  - {fmt}: {count}")
+        click.echo(click.style(f"   - {fmt}: ", fg='yellow') + f"{count} 张")
 
 
 if __name__ == '__main__':

@@ -1,84 +1,68 @@
 # AI 智能清理重复照片
 
-使用 AI 技术（图像感知哈希 + 深度学习特征提取）自动检测并清理重复或相似的照片。
+基于感知哈希（pHash）和深度学习特征的智能重复照片检测与清理工具。
 
 ## 功能特性
 
-- 🔍 **智能检测**：使用感知哈希 (pHash) 和深度学习特征提取检测重复/相似照片
-- 📊 **相似度评分**：为每组相似照片计算相似度分数
-- 🖼️ **预览对比**：并排显示相似照片供人工确认
-- ⚡ **高效处理**：支持多线程并行处理，快速扫描大量照片
-- 🛡️ **安全删除**：默认移动到回收站，支持预览后再删除
-- 📁 **多格式支持**：支持 JPG、PNG、GIF、WebP、BMP、TIFF 等常见格式
+- 🔍 **智能检测**：使用感知哈希和 ResNet 特征提取检测重复/相似照片
+- 🚀 **高性能**：支持多线程并行处理，快速扫描大量照片
+- 🛡️ **安全操作**：默认预览模式，删除前需确认，支持备份
+- 📊 **可视化报告**：生成 HTML 报告展示重复照片组
+- 🖼️ **支持格式**：JPG、PNG、GIF、BMP、WebP 等常见格式
 
 ## 安装
 
 ```bash
-# 克隆仓库
-git clone https://github.com/ShuyuZ1999/ai-dedup-photos.git
-cd ai-dedup-photos
-
-# 创建虚拟环境
-python -m venv venv
-source venv/bin/activate  # Windows: venv\Scripts\activate
-
-# 安装依赖
 pip install -r requirements.txt
 ```
 
 ## 使用方法
 
-### 快速开始
+### 1. 扫描重复照片
 
 ```bash
-# 扫描指定目录
-python dedup.py /path/to/your/photos
-
-# 扫描并自动删除（移动到回收站）
-python dedup.py /path/to/your/photos --auto-delete
-
-# 设置相似度阈值（默认 0.9）
-python dedup.py /path/to/your/photos --threshold 0.85
+python dedup.py scan /path/to/photos --output report.html
 ```
 
-### 命令行参数
+### 2. 预览将要删除的文件（安全模式）
 
+```bash
+python dedup.py clean /path/to/photos --dry-run
 ```
-python dedup.py [目录路径] [选项]
 
-选项:
-  --threshold FLOAT     相似度阈值 (0.0-1.0, 默认: 0.9)
-  --auto-delete         自动删除重复照片（移动到回收站）
-  --dry-run            仅扫描，不执行任何删除操作
-  --recursive, -r      递归扫描子目录
-  --format FORMAT      指定图片格式 (默认: jpg,jpeg,png,gif,webp,bmp,tiff)
-  --workers N          并行处理线程数 (默认: 4)
-  --output FILE        输出重复照片报告到文件
+### 3. 执行清理（保留质量最佳的照片）
+
+```bash
+python dedup.py clean /path/to/photos --keep-best --backup ./backup
 ```
 
 ## 工作原理
 
-1. **图像哈希**：使用感知哈希算法 (pHash) 计算每张图片的指纹
-2. **特征提取**：使用预训练的 ResNet 模型提取图像深层特征
-3. **相似度计算**：结合哈希距离和特征相似度计算综合相似度分数
-4. **聚类分组**：将相似照片分组，优先保留高分辨率/高质量版本
+1. **感知哈希**：计算图像的 pHash，检测视觉上相似的图片
+2. **特征提取**：使用预训练的 ResNet 模型提取深层特征
+3. **相似度计算**：结合哈希距离和特征余弦相似度
+4. **智能分组**：DBSCAN 聚类算法自动分组重复照片
+5. **质量评估**：根据分辨率、清晰度、文件完整性选择最佳保留项
 
 ## 项目结构
 
 ```
 ai-dedup-photos/
-├── dedup.py           # 主程序入口
+├── dedup.py          # 主程序入口
 ├── core/
 │   ├── __init__.py
-│   ├── hasher.py      # 图像哈希模块
-│   ├── feature.py     # 特征提取模块
-│   ├── detector.py    # 重复检测引擎
-│   └── utils.py       # 工具函数
+│   ├── hasher.py     # 图像哈希模块
+│   ├── feature.py    # 特征提取模块
+│   ├── detector.py   # 重复检测引擎
+│   └── cleaner.py    # 清理执行模块
+├── utils/
+│   ├── __init__.py
+│   ├── image.py      # 图像处理工具
+│   └── report.py     # 报告生成器
 ├── tests/
 │   └── test_detector.py
 ├── requirements.txt
-├── README.md
-└── LICENSE
+└── README.md
 ```
 
 ## 许可证

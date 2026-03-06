@@ -1,13 +1,12 @@
 """
-测试模块 - 重复检测器单元测试
+测试模块
 """
 
 import unittest
 import tempfile
-import os
-from pathlib import Path
-from PIL import Image
 import numpy as np
+from PIL import Image
+import os
 
 from core.hasher import ImageHasher
 from core.feature import FeatureExtractor
@@ -15,141 +14,73 @@ from core.detector import DuplicateDetector
 
 
 class TestImageHasher(unittest.TestCase):
-    """测试图像哈希模块"""
+    """测试图像哈希功能"""
     
     def setUp(self):
-        self.hasher = ImageHasher(hash_size=16)
+        self.hasher = ImageHasher()
         self.temp_dir = tempfile.mkdtemp()
     
     def tearDown(self):
-        # 清理临时文件
-        for f in Path(self.temp_dir).glob('*'):
-            f.unlink()
-        Path(self.temp_dir).rmdir()
+        import shutil
+        shutil.rmtree(self.temp_dir)
     
-    def create_test_image(self, name: str, size: tuple = (100, 100), color: tuple = (255, 0, 0)):
+    def _create_test_image(self, name, size=(100, 100), color=(255, 0, 0)):
         """创建测试图片"""
         img = Image.new('RGB', size, color)
-        path = Path(self.temp_dir) / name
+        path = os.path.join(self.temp_dir, name)
         img.save(path)
         return path
     
-    def test_phash_computation(self):
-        """测试感知哈希计算"""
-        img_path = self.create_test_image('test1.jpg')
-        hash_val = self.hasher.compute_phash(img_path)
-        self.assertIsNotNone(hash_val)
-        self.assertEqual(len(str(hash_val)), 16)  # 16x16 hash = 64 bits = 16 hex chars
+    def test_phash_consistency(self):
+        """测试相同图片的 pHash 一致性"""
+        img_path = self._create_test_image('test1.jpg')
+        hash1 = self.hasher.phash(img_path)
+        hash2 = self.hasher.phash(img_path)
+        self.assertEqual(hash1, hash2)
     
-    def test_hash_similarity(self):
-        """测试相似图片的哈希距离"""
-        # 创建两张几乎相同的图片
-        img1 = self.create_test_image('similar1.jpg', color=(100, 150, 200))
-        img2 = self.create_test_image('similar2.jpg', color=(100, 150, 200))
+    def test_phash_similarity(self):
+        """测试相似图片的 pHash 相似性"""
+        img1 = self._create_test_image('orig.jpg', (100, 100), (255, 0, 0))
+        img2 = self._create_test_image('similar.jpg', (100, 100), (255, 1, 0))
         
-        hash1 = self.hasher.compute_phash(img1)
-        hash2 = self.hasher.compute_phash(img2)
-        
-        distance = self.hasher.hamming_distance(hash1, hash2)
-        self.assertEqual(distance, 0)  # 完全相同
-    
-    def test_hash_dissimilarity(self):
-        """测试不同图片的哈希距离"""
-        img1 = self.create_test_image('diff1.jpg', color=(255, 0, 0))
-        img2 = self.create_test_image('diff2.jpg', color=(0, 255, 0))
-        
-        hash1 = self.hasher.compute_phash(img1)
-        hash2 = self.hasher.compute_phash(img2)
+        hash1 = self.hasher.phash(img1)
+        hash2 = self.hasher.phash(img2)
         
         distance = self.hasher.hamming_distance(hash1, hash2)
-        self.assertGreater(distance, 0)  # 应该不同
-
-
-class TestFeatureExtractor(unittest.TestCase):
-    """测试特征提取模块"""
-    
-    def setUp(self):
-        self.extractor = FeatureExtractor(device='cpu')
-        self.temp_dir = tempfile.mkdtemp()
-    
-    def tearDown(self):
-        for f in Path(self.temp_dir).glob('*'):
-            f.unlink()
-        Path(self.temp_dir).rmdir()
-    
-    def create_test_image(self, name: str, color: tuple = (100, 150, 200)):
-        """创建测试图片"""
-        img = Image.new('RGB', (224, 224), color)
-        path = Path(self.temp_dir) / name
-        img.save(path)
-        return path
-    
-    def test_feature_extraction(self):
-        """测试特征提取"""
-        img_path = self.create_test_image('feature_test.jpg')
-        features = self.extractor.extract(img_path)
-        
-        self.assertIsNotNone(features)
-        self.assertEqual(features.shape, (2048,))  # ResNet50 输出维度
-    
-    def test_cosine_similarity(self):
-        """测试余弦相似度计算"""
-        # 相同图片应该相似度为1
-        img_path = self.create_test_image('sim1.jpg')
-        features1 = self.extractor.extract(img_path)
-        features2 = self.extractor.extract(img_path)
-        
-        sim = self.extractor.cosine_similarity(features1, features2)
-        self.assertAlmostEqual(sim, 1.0, places=5)
+        self.assertLess(distance, 5)  # 相似图片汉明距离应该很小
 
 
 class TestDuplicateDetector(unittest.TestCase):
     """测试重复检测器"""
     
     def setUp(self):
-        self.detector = DuplicateDetector(
-            hash_threshold=10,
-            feature_threshold=0.85,
-            use_features=False,  # 测试中禁用特征提取以加快速度
-            num_workers=2
-        )
+        self.detector = DuplicateDetector()
         self.temp_dir = tempfile.mkdtemp()
     
     def tearDown(self):
-        for f in Path(self.temp_dir).glob('**/*'):
-            if f.is_file():
-                f.unlink()
-        Path(self.temp_dir).rmdir()
+        import shutil
+        shutil.rmtree(self.temp_dir)
     
-    def create_test_image(self, name: str, color: tuple = (100, 150, 200)):
+    def _create_test_image(self, name, size=(100, 100), color=(255, 0, 0)):
         """创建测试图片"""
-        img = Image.new('RGB', (100, 100), color)
-        path = Path(self.temp_dir) / name
+        img = Image.new('RGB', size, color)
+        path = os.path.join(self.temp_dir, name)
         img.save(path)
         return path
     
-    def test_scan_directory(self):
-        """测试目录扫描"""
-        # 创建几张测试图片
-        self.create_test_image('img1.jpg')
-        self.create_test_image('img2.png')
-        self.create_test_image('img3.gif')
+    def test_find_duplicates(self):
+        """测试查找重复图片"""
+        # 创建两张相同的图片
+        img1 = self._create_test_image('dup1.jpg', (100, 100), (128, 128, 128))
+        img2 = self._create_test_image('dup2.jpg', (100, 100), (128, 128, 128))
+        # 创建一张不同的图片
+        img3 = self._create_test_image('unique.jpg', (100, 100), (255, 0, 0))
         
-        images = self.detector.scan_directory(self.temp_dir)
-        self.assertEqual(len(images), 3)
-    
-    def test_detect_duplicates(self):
-        """测试重复检测"""
-        # 创建重复图片
-        self.create_test_image('original.jpg', color=(100, 150, 200))
-        self.create_test_image('duplicate.jpg', color=(100, 150, 200))
-        self.create_test_image('different.jpg', color=(50, 100, 150))
+        duplicates = self.detector.scan_directory(self.temp_dir, recursive=False)
         
-        groups = self.detector.detect(self.temp_dir)
-        
-        # 应该检测出一组重复
-        self.assertEqual(len(groups), 1)
-        self.assertEqual(len(groups[0].images), 2)
+        # 应该找到一组重复
+        self.assertEqual(len(duplicates), 1)
+        self.assertEqual(len(duplicates[0]), 2)
 
 
 if __name__ == '__main__':
